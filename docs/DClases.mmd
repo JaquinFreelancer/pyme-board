@@ -1,0 +1,622 @@
+classDiagram
+    %% Comentarios:
+    %% - Diagrama de clases para panel administrativo empresarial (PyMEs)
+    %% - Coherente con el ERD, incluye herencia, composición y patrones de diseño
+    %% - Patrones: Strategy (reportes), Observer (inventario), Factory (documentos), Repository (datos)
+    %% - Modular y escalable para diferentes rubros empresariales
+
+    %% === CLASES BASE Y ABSTRACTAS ===
+    class Entity {
+        <<abstract>>
+        +UUID id
+        +DateTime createdAt
+        +DateTime updatedAt
+        +save()
+        +delete()
+        +validate()
+        +toJSON()
+    }
+
+    class CompanyEntity {
+        <<abstract>>
+        +UUID companyId
+        +validateCompanyAccess()
+        +getCompanyScope()
+    }
+
+    %% === CLASES DE EMPRESA Y CONFIGURACIÓN ===
+    class Company {
+        +String name
+        +String businessName
+        +String taxId
+        +String industry
+        +Address address
+        +ContactInfo contactInfo
+        +String logo
+        +CompanyStatus status
+        +JSON settings
+        +JSON businessConfig
+        +validateTaxId()
+        +updateSettings(settings)
+        +activateModule(module)
+        +deactivateModule(module)
+        +getActiveModules()
+    }
+
+    class SystemSettings {
+        +UUID companyId
+        +String module
+        +String key
+        +String value
+        +String type
+        +String description
+        +Boolean isPublic
+        +getValue()
+        +setValue(value)
+        +validateType()
+    }
+
+    %% === CLASES DE USUARIO Y AUTENTICACIÓN ===
+    class User {
+        +String email
+        +String passwordHash
+        +String firstName
+        +String lastName
+        +String phone
+        +String avatar
+        +UUID roleId
+        +UserStatus status
+        +Boolean emailVerified
+        +String timezone
+        +DateTime lastLoginAt
+        +DateTime passwordChangedAt
+        +authenticate(password)
+        +changePassword(newPassword)
+        +updateProfile(data)
+        +hasPermission(module, action)
+        +getCompanyAccess()
+        +login(credentials)
+        +logout()
+    }
+
+    class UserSession {
+        +UUID userId
+        +String tokenHash
+        +String ipAddress
+        +String userAgent
+        +String deviceType
+        +DateTime expiresAt
+        +isValid()
+        +extend()
+        +invalidate()
+        +refreshToken()
+    }
+
+    class Role {
+        +UUID companyId
+        +String name
+        +String description
+        +JSON permissions
+        +Boolean isSystemRole
+        +Boolean isActive
+        +hasPermission(module, action)
+        +grantPermission(permission)
+        +revokePermission(permission)
+        +getPermissions()
+        +cloneRole()
+    }
+
+    class UserPermission {
+        +UUID userId
+        +String module
+        +String action
+        +String resource
+        +JSON conditions
+        +DateTime grantedAt
+        +DateTime expiresAt
+        +isValid()
+        +checkConditions(context)
+    }
+
+    %% === ENUMS Y TIPOS ===
+    class UserStatus {
+        <<enumeration>>
+        ACTIVE
+        INACTIVE
+        SUSPENDED
+        PENDING
+    }
+
+    class CompanyStatus {
+        <<enumeration>>
+        ACTIVE
+        INACTIVE
+        SUSPENDED
+    }
+
+    class ProductType {
+        <<enumeration>>
+        PHYSICAL
+        DIGITAL
+        SERVICE
+    }
+
+    class MovementType {
+        <<enumeration>>
+        IN
+        OUT
+        TRANSFER
+        ADJUSTMENT
+    }
+
+    %% === CLASES DE PRODUCTOS E INVENTARIO ===
+    class ProductCategory {
+        +UUID companyId
+        +String name
+        +String description
+        +String code
+        +UUID parentId
+        +String image
+        +Boolean isActive
+        +Integer sortOrder
+        +getSubcategories()
+        +getProducts()
+        +getFullPath()
+        +moveToParent(parentId)
+    }
+
+    class Product {
+        +UUID companyId
+        +String name
+        +String description
+        +String sku
+        +String barcode
+        +UUID categoryId
+        +ProductType productType
+        +Money costPrice
+        +Money sellingPrice
+        +Weight weight
+        +Dimensions dimensions
+        +JSON images
+        +Integer minStock
+        +Integer maxStock
+        +Boolean trackInventory
+        +Boolean isActive
+        +JSON customFields
+        +String metaKeywords
+        +updatePrice(newPrice)
+        +addImage(image)
+        +removeImage(image)
+        +updateStock(quantity, reason)
+        +calculateMargin()
+        +isLowStock()
+        +getMovements()
+    }
+
+    class Warehouse {
+        +UUID companyId
+        +String name
+        +String code
+        +Address address
+        +String contactPerson
+        +String phone
+        +Boolean isMain
+        +Boolean isActive
+        +getInventory()
+        +transferStock(product, quantity, targetWarehouse)
+        +adjustStock(product, quantity, reason)
+    }
+
+    class Inventory {
+        +UUID productId
+        +UUID warehouseId
+        +Integer currentStock
+        +Integer reservedStock
+        +Integer availableStock
+        +Money averageCost
+        +String location
+        +DateTime lastMovementAt
+        +updateStock(quantity, cost)
+        +reserveStock(quantity)
+        +releaseReservation(quantity)
+        +calculateAvailableStock()
+        +isLowStock()
+    }
+
+    class InventoryMovement {
+        +UUID productId
+        +UUID warehouseId
+        +MovementType movementType
+        +MovementReason reason
+        +Integer quantity
+        +Money unitCost
+        +Money totalCost
+        +String referenceType
+        +UUID referenceId
+        +String notes
+        +UUID createdBy
+        +DateTime movementDate
+        +validateMovement()
+        +updateInventory()
+        +generateReference()
+    }
+
+    %% === CLASES DE CLIENTES ===
+    class Customer {
+        +UUID companyId
+        +String customerNumber
+        +CustomerType customerType
+        +String firstName
+        +String lastName
+        +String businessName
+        +String taxId
+        +ContactInfo contactInfo
+        +Address address
+        +CustomerStatus status
+        +Money creditLimit
+        +Integer paymentTermsDays
+        +String notes
+        +JSON customFields
+        +getFullName()
+        +updateCreditLimit(limit)
+        +getSales()
+        +getPayments()
+        +getOutstandingBalance()
+        +isOverCreditLimit()
+        +addContact(contact)
+    }
+
+    class CustomerContact {
+        +UUID customerId
+        +String name
+        +String position
+        +String email
+        +String phone
+        +Boolean isPrimary
+        +Boolean isActive
+        +setPrimary()
+        +activate()
+        +deactivate()
+    }
+
+    %% === CLASES DE VENTAS ===
+    class Sale {
+        +UUID companyId
+        +String saleNumber
+        +UUID customerId
+        +UUID userId
+        +SaleType saleType
+        +SaleStatus status
+        +Money subtotal
+        +Money taxAmount
+        +Money discountAmount
+        +Money totalAmount
+        +String currency
+        +Date saleDate
+        +Date dueDate
+        +String paymentMethod
+        +String notes
+        +JSON metadata
+        +addItem(product, quantity, price)
+        +removeItem(itemId)
+        +calculateTotals()
+        +applyDiscount(amount)
+        +confirm()
+        +cancel()
+        +markAsPaid()
+        +generateInvoice()
+        +updateInventory()
+    }
+
+    class SaleItem {
+        +UUID saleId
+        +UUID productId
+        +String productName
+        +String productSku
+        +Integer quantity
+        +Money unitPrice
+        +Decimal discountPercentage
+        +Money discountAmount
+        +Money subtotal
+        +Decimal taxRate
+        +Money taxAmount
+        +Money total
+        +calculateSubtotal()
+        +applyDiscount(percentage)
+        +calculateTax()
+        +calculateTotal()
+    }
+
+    class Payment {
+        +UUID companyId
+        +String paymentNumber
+        +UUID saleId
+        +UUID customerId
+        +Money amount
+        +String currency
+        +PaymentMethod paymentMethod
+        +String reference
+        +String notes
+        +Date paymentDate
+        +UUID receivedBy
+        +process()
+        +validate()
+        +allocateToSale()
+        +generateReceipt()
+    }
+
+    %% === CLASES DE PROVEEDORES Y COMPRAS ===
+    class Supplier {
+        +UUID companyId
+        +String supplierNumber
+        +String name
+        +String businessName
+        +String taxId
+        +String contactPerson
+        +ContactInfo contactInfo
+        +Address address
+        +SupplierStatus status
+        +Integer paymentTermsDays
+        +String notes
+        +getPurchases()
+        +getOutstandingPayments()
+        +updatePaymentTerms(days)
+    }
+
+    class Purchase {
+        +UUID companyId
+        +String purchaseNumber
+        +UUID supplierId
+        +UUID userId
+        +PurchaseStatus status
+        +Money subtotal
+        +Money taxAmount
+        +Money totalAmount
+        +String currency
+        +Date orderDate
+        +Date expectedDate
+        +Date receivedDate
+        +String notes
+        +addItem(product, quantity, cost)
+        +removeItem(itemId)
+        +calculateTotals()
+        +confirm()
+        +receive()
+        +updateInventory()
+        +generatePO()
+    }
+
+    class PurchaseItem {
+        +UUID purchaseId
+        +UUID productId
+        +String productName
+        +String productSku
+        +Integer quantityOrdered
+        +Integer quantityReceived
+        +Money unitCost
+        +Money subtotal
+        +Decimal taxRate
+        +Money taxAmount
+        +Money total
+        +receive(quantity)
+        +calculateTotals()
+        +isFullyReceived()
+    }
+
+    %% === CLASES DE REPORTES Y ANALYTICS ===
+    class ReportGenerator {
+        <<abstract>>
+        +generateReport(parameters)
+        +exportToExcel()
+        +exportToPDF()
+        +scheduleReport()
+    }
+
+    class SalesReportGenerator {
+        +generateSalesReport(dateRange, filters)
+        +generateCustomerReport()
+        +generateProductSalesReport()
+        +exportSalesData()
+    }
+
+    class InventoryReportGenerator {
+        +generateStockReport()
+        +generateMovementReport()
+        +generateLowStockReport()
+        +generateValuationReport()
+    }
+
+    class FinancialReportGenerator {
+        +generateIncomeStatement()
+        +generateCashFlowReport()
+        +generateProfitLossReport()
+        +generateTaxReport()
+    }
+
+    class Report {
+        +UUID companyId
+        +String name
+        +String description
+        +ReportType reportType
+        +JSON parameters
+        +JSON data
+        +String filePath
+        +UUID generatedBy
+        +DateTime generatedAt
+        +DateTime expiresAt
+        +generate()
+        +export(format)
+        +schedule()
+        +isExpired()
+    }
+
+    class AnalyticsEvent {
+        +UUID companyId
+        +UUID userId
+        +String eventType
+        +String module
+        +String action
+        +JSON eventData
+        +String ipAddress
+        +String userAgent
+        +track()
+        +getMetrics()
+    }
+
+    %% === CLASES DE SERVICIOS ===
+    class AuthenticationService {
+        <<service>>
+        +authenticate(credentials)
+        +generateToken(user)
+        +validateToken(token)
+        +refreshToken(refreshToken)
+        +revokeToken(token)
+        +resetPassword(email)
+    }
+
+    class InventoryService {
+        <<service>>
+        +updateStock(product, quantity, reason)
+        +transferStock(product, sourceWarehouse, targetWarehouse, quantity)
+        +reserveStock(product, quantity)
+        +releaseReservation(product, quantity)
+        +calculateReorderPoint(product)
+        +generateStockAlerts()
+    }
+
+    class SalesService {
+        <<service>>
+        +createSale(saleData)
+        +confirmSale(saleId)
+        +cancelSale(saleId)
+        +processPayment(paymentData)
+        +generateInvoice(saleId)
+        +updateCustomerBalance(customerId)
+    }
+
+    class ReportService {
+        <<service>>
+        +generateReport(type, parameters)
+        +scheduleReport(reportConfig)
+        +exportReport(reportId, format)
+        +getReportHistory(userId)
+        +cleanupExpiredReports()
+    }
+
+    class AuditService {
+        <<service>>
+        +logAction(user, action, resource, changes)
+        +getAuditTrail(resourceId)
+        +trackUserActivity(user, action)
+        +generateComplianceReport()
+    }
+
+    %% === CLASES DE AUDITORIA ===
+    class AuditLog {
+        +UUID companyId
+        +UUID userId
+        +String tableName
+        +UUID recordId
+        +AuditAction action
+        +JSON oldValues
+        +JSON newValues
+        +String ipAddress
+        +String userAgent
+        +log()
+        +getChanges()
+        +revert()
+    }
+
+    %% === CLASES AUXILIARES ===
+    class Money {
+        +Decimal amount
+        +String currency
+        +add(Money other)
+        +subtract(Money other)
+        +multiply(Decimal factor)
+        +divide(Decimal factor)
+        +format()
+        +convertTo(currency)
+    }
+
+    class Address {
+        +String street
+        +String city
+        +String state
+        +String country
+        +String postalCode
+        +getFullAddress()
+        +validate()
+    }
+
+    class ContactInfo {
+        +String email
+        +String phone
+        +String mobile
+        +String website
+        +validate()
+        +formatPhone()
+    }
+
+    %% === RELACIONES DE HERENCIA ===
+    Entity <|-- Company
+    Entity <|-- User
+    Entity <|-- Product
+    Entity <|-- Sale
+    Entity <|-- Purchase
+    CompanyEntity <|-- Product
+    CompanyEntity <|-- Customer
+    CompanyEntity <|-- Sale
+    CompanyEntity <|-- Purchase
+
+    %% === RELACIONES DE COMPOSICIÓN ===
+    Company "1" *-- "0..*" User : emplea
+    Company "1" *-- "0..*" Role : define
+    Company "1" *-- "0..*" ProductCategory : posee
+    Company "1" *-- "0..*" Product : maneja
+    Company "1" *-- "0..*" Warehouse : opera
+    Company "1" *-- "0..*" Customer : atiende
+    Company "1" *-- "0..*" Supplier : trabaja_con
+
+    User "1" --> "1" Role : tiene
+    User "1" --> "0..*" UserSession : mantiene
+    User "1" --> "0..*" UserPermission : posee
+
+    Product "1" --> "1" ProductCategory : pertenece_a
+    Product "1" --> "0..*" Inventory : tiene_stock
+    Product "1" --> "0..*" InventoryMovement : genera
+
+    Sale "1" *-- "1..*" SaleItem : contiene
+    Sale "1" --> "0..*" Payment : recibe
+    Purchase "1" *-- "1..*" PurchaseItem : contiene
+
+    Customer "1" --> "0..*" CustomerContact : tiene
+    Customer "1" --> "0..*" Sale : realiza
+
+    Supplier "1" --> "0..*" Purchase : provee
+
+    Warehouse "1" --> "0..*" Inventory : almacena
+
+    %% === RELACIONES DE AGREGACIÓN ===
+    Company --> Money : usa
+    Company --> Address : tiene
+    Company --> ContactInfo : posee
+
+    ReportGenerator <|-- SalesReportGenerator
+    ReportGenerator <|-- InventoryReportGenerator
+    ReportGenerator <|-- FinancialReportGenerator
+
+    %% === RELACIONES DE SERVICIOS ===
+    AuthenticationService --> User : gestiona
+    InventoryService --> Inventory : maneja
+    InventoryService --> InventoryMovement : crea
+    SalesService --> Sale : procesa
+    SalesService --> Payment : maneja
+    ReportService --> Report : genera
+    AuditService --> AuditLog : crea
+
+    %% === NOTAS ===
+    note for Company "Entidad principal que agrupa todos\nlos datos y operaciones de la empresa"
+    note for InventoryService "Servicio centralizado para toda\nla lógica de inventario y stock"
+    note for ReportGenerator "Patrón Strategy para diferentes\ntipos de reportes empresariales"
+    note for AuditService "Patrón Observer para auditoría\nautomática de cambios críticos"

@@ -1,0 +1,209 @@
+graph TD
+    %% Comentarios:
+    %% - Arquitectura empresarial para panel administrativo de PyMEs
+    %% - Multi-tenancy, alta disponibilidad, seguridad y escalabilidad
+    %% - Separación por módulos empresariales: inventario, ventas, finanzas, reportes
+    %% - Integración con sistemas externos: contables, bancarios, e-commerce
+
+    %% === USUARIOS Y ROLES EMPRESARIALES ===
+    Visitor[Visitante/Prospecto]
+    Admin[Administrador Empresa]
+    Manager[Gerente/Manager]
+    Seller[Vendedor]
+    Employee[Empleado]
+
+    %% === CAPA DE PRESENTACIÓN EMPRESARIAL ===
+    subgraph FRONTEND ["🖥️ Frontend Empresarial"]
+        WebApp[React/Vue SPA<br/>Admin Panel]
+        MobileApp[App Móvil<br/>POS & Ventas]
+        POSTerminal[Terminal POS<br/>Punto de Venta]
+        Dashboard[Executive Dashboard<br/>BI & Analytics]
+        ReportsPortal[Portal Reportes<br/>Visualización]
+    end
+
+    %% === CAPA DE PROXY Y CDN ===
+    subgraph PROXY ["⚖️ Load Balancer & Security"]
+        LoadBalancer[Nginx/HAProxy<br/>Load Balancer]
+        WAF[Web Application Firewall<br/>Security Layer]
+        RateLimiter[Rate Limiting<br/>DDoS Protection]
+        SSL[SSL/TLS Termination<br/>Enterprise Certificates]
+    end
+
+    %% === CAPA DE API GATEWAY EMPRESARIAL ===
+    subgraph GATEWAY ["🚪 Enterprise API Gateway"]
+        APIGateway[API Gateway<br/>Multi-tenant Routing]
+        AuthMiddleware[JWT Authentication<br/>Role-based Access]
+        TenantIsolation[Tenant Isolation<br/>Data Segregation]
+        RequestValidation[Request Validation<br/>Business Rules]
+        AuditMiddleware[Audit Middleware<br/>Compliance Logging]
+    end
+
+    %% === CAPA DE MICROSERVICIOS EMPRESARIALES ===
+    subgraph BUSINESS_SERVICES ["🏢 Business Microservices"]
+        CompanyService[Company Service<br/>Multi-tenant Management]
+        UserService[User & Role Service<br/>RBAC, Permissions]
+        ProductService[Product Service<br/>Catalog, Categories]
+        InventoryService[Inventory Service<br/>Stock, Movements, Warehouses]
+        SalesService[Sales Service<br/>Orders, Invoicing, POS]
+        CustomerService[Customer Service<br/>CRM, Contacts]
+        SupplierService[Supplier Service<br/>Vendor Management]
+        PaymentService[Payment Service<br/>AR/AP, Collections]
+        ReportService[Report Service<br/>Analytics, BI]
+        IntegrationService[Integration Service<br/>External APIs]
+    end
+
+    %% === CAPA DE SERVICIOS DE SOPORTE ===
+    subgraph SUPPORT_SERVICES ["🔧 Support Services"]
+        NotificationService[Notification Service<br/>Email, SMS, Push]
+        FileService[File Service<br/>Documents, Images]
+        PrintService[Print Service<br/>Invoices, Reports]
+        BackupService[Backup Service<br/>Data Protection]
+        AuditService[Audit Service<br/>Compliance, Logs]
+        ConfigService[Config Service<br/>Settings, Customization]
+    end
+
+    %% === CAPA DE BASE DE DATOS ===
+    subgraph DATABASE ["🗄️ Enterprise Data Layer"]
+        MainDB[(PostgreSQL Cluster<br/>OLTP Main Database<br/>Multi-tenant)]
+        ReplicaDB[(PostgreSQL Replica<br/>Read-only Queries)]
+        CacheDB[(Redis Cluster<br/>Sessions, Cache)]
+        SearchDB[(Elasticsearch<br/>Full-text Search)]
+        AnalyticsDB[(ClickHouse<br/>OLAP Analytics)]
+        TimeSeriesDB[(InfluxDB<br/>Metrics, IoT Data)]
+        DocumentDB[(MongoDB<br/>Flexible Documents)]
+    end
+
+    %% === SERVICIOS EXTERNOS EMPRESARIALES ===
+    subgraph EXTERNAL ["🌐 External Enterprise Systems"]
+        PaymentGateways[Payment Gateways<br/>Stripe, PayPal, Local]
+        BankingAPIs[Banking APIs<br/>Account Reconciliation]
+        AccountingSystems[Accounting Systems<br/>QuickBooks, SAP]
+        ECommerceAPIs[E-commerce APIs<br/>Shopify, WooCommerce]
+        TaxServices[Tax Services<br/>Fiscal Compliance]
+        ERPSystems[Legacy ERP Systems<br/>Integration Layer]
+        EmailServices[Email Services<br/>SendGrid, AWS SES]
+        SMSServices[SMS Services<br/>Twilio, Local Providers]
+    end
+
+    %% === SERVICIOS DE INFRAESTRUCTURA ===
+    subgraph INFRASTRUCTURE ["🏗️ Enterprise Infrastructure"]
+        MessageBroker[Apache Kafka<br/>Event Streaming]
+        JobScheduler[Apache Airflow<br/>ETL, Batch Jobs]
+        DocumentProcessor[Document Processor<br/>PDF, Excel Generation]
+        BarcodeService[Barcode Service<br/>Generation, Recognition]
+        ReportEngine[Report Engine<br/>Jasper, BIRT]
+        DataWarehouse[Data Warehouse<br/>Business Intelligence]
+        MonitoringStack[Monitoring Stack<br/>Prometheus, Grafana]
+        LoggingStack[Logging Stack<br/>ELK Stack]
+    end
+
+    %% === SERVICIOS DE SEGURIDAD ===
+    subgraph SECURITY ["🔐 Security & Compliance"]
+        IAMService[IAM Service<br/>Identity Management]
+        VaultService[Vault Service<br/>Secrets Management]
+        ComplianceService[Compliance Service<br/>Audit, Regulations]
+        EncryptionService[Encryption Service<br/>Data Protection]
+        ThreatDetection[Threat Detection<br/>Security Monitoring]
+    end
+
+    %% === CONEXIONES PRINCIPALES ===
+    Visitor --> FRONTEND
+    Admin --> FRONTEND
+    Manager --> FRONTEND
+    Seller --> FRONTEND
+    Employee --> FRONTEND
+
+    FRONTEND --> PROXY
+    PROXY --> GATEWAY
+    GATEWAY --> BUSINESS_SERVICES
+
+    %% === CONEXIONES FRONTEND ===
+    WebApp --> LoadBalancer
+    MobileApp --> LoadBalancer
+    POSTerminal --> LoadBalancer
+    Dashboard --> LoadBalancer
+    ReportsPortal --> LoadBalancer
+
+    %% === CONEXIONES PROXY Y GATEWAY ===
+    LoadBalancer --> WAF
+    WAF --> RateLimiter
+    RateLimiter --> SSL
+    SSL --> APIGateway
+
+    APIGateway --> AuthMiddleware
+    AuthMiddleware --> TenantIsolation
+    TenantIsolation --> RequestValidation
+    RequestValidation --> AuditMiddleware
+    AuditMiddleware --> BUSINESS_SERVICES
+
+    %% === CONEXIONES SERVICIOS DE NEGOCIO ===
+    CompanyService --> MainDB
+    CompanyService --> CacheDB
+    UserService --> MainDB
+    UserService --> CacheDB
+    UserService --> IAMService
+    ProductService --> MainDB
+    ProductService --> SearchDB
+    ProductService --> DocumentDB
+    InventoryService --> MainDB
+    InventoryService --> TimeSeriesDB
+    SalesService --> MainDB
+    SalesService --> PaymentGateways
+    SalesService --> TaxServices
+    CustomerService --> MainDB
+    CustomerService --> CacheDB
+    SupplierService --> MainDB
+    PaymentService --> MainDB
+    PaymentService --> BankingAPIs
+    ReportService --> AnalyticsDB
+    ReportService --> ReportEngine
+    IntegrationService --> AccountingSystems
+    IntegrationService --> ECommerceAPIs
+
+    %% === CONEXIONES SERVICIOS DE SOPORTE ===
+    NotificationService --> EmailServices
+    NotificationService --> SMSServices
+    FileService --> DocumentDB
+    PrintService --> DocumentProcessor
+    BackupService --> MainDB
+    BackupService --> DocumentDB
+    AuditService --> AnalyticsDB
+    ConfigService --> MainDB
+
+    %% === CONEXIONES BASE DE DATOS ===
+    MainDB --> ReplicaDB
+    BUSINESS_SERVICES --> CacheDB
+    BUSINESS_SERVICES --> SearchDB
+    ReportService --> DataWarehouse
+    AuditService --> LoggingStack
+
+    %% === CONEXIONES INFRAESTRUCTURA ===
+    BUSINESS_SERVICES --> MessageBroker
+    MessageBroker --> JobScheduler
+    JobScheduler --> DataWarehouse
+    DocumentProcessor --> ReportEngine
+    BarcodeService --> ProductService
+    MonitoringStack --> BUSINESS_SERVICES
+    LoggingStack --> SECURITY
+
+    %% === CONEXIONES SEGURIDAD ===
+    IAMService --> VaultService
+    ComplianceService --> AuditService
+    EncryptionService --> MainDB
+    EncryptionService --> CacheDB
+    ThreatDetection --> MonitoringStack
+
+    %% === FLUJOS DE DATOS CRÍTICOS ===
+    SalesService --> MessageBroker
+    MessageBroker --> InventoryService
+    MessageBroker --> NotificationService
+    PaymentService --> MessageBroker
+    MessageBroker --> AccountingSystems
+    JobScheduler --> ReportService
+    JobScheduler --> BackupService
+
+    %% === INTEGRACIONES EXTERNAS ===
+    IntegrationService --> ERPSystems
+    PaymentService --> PaymentGateways
+    SalesService --> TaxServices
+    ReportService --> AccountingSystems

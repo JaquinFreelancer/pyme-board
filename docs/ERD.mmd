@@ -1,0 +1,435 @@
+erDiagram
+    %% Comentarios:
+    %% - ERD normalizado (3NF) para panel administrativo empresarial
+    %% - Estructura modular para inventarios, ventas, clientes y reportes
+    %% - Escalable para PyMEs de diferentes rubros (comercio, servicios, logística)
+    %% - Incluye auditoría, trazabilidad y gestión de roles granular
+
+    %% === ENTIDADES DE EMPRESA Y CONFIGURACIÓN ===
+    COMPANIES {
+        uuid id PK "UUID único de la empresa"
+        varchar name UK "Nombre único de la empresa"
+        varchar business_name "Razón social"
+        varchar tax_id UK "RUT/CUIT/NIT de la empresa"
+        varchar industry "Rubro de la empresa"
+        varchar address "Dirección física"
+        varchar city "Ciudad"
+        varchar state "Estado/Provincia"
+        varchar country "País"
+        varchar postal_code "Código postal"
+        varchar phone "Teléfono principal"
+        varchar email "Email corporativo"
+        varchar website "Sitio web"
+        varchar logo "Logo de la empresa"
+        enum status "ACTIVE, INACTIVE, SUSPENDED"
+        json settings "Configuraciones JSON"
+        json business_config "Configuración específica del rubro"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    %% === ENTIDADES DE USUARIO Y AUTENTICACIÓN ===
+    USERS {
+        uuid id PK "UUID único del usuario"
+        uuid company_id FK "Empresa a la que pertenece"
+        varchar email UK "Email único para login"
+        varchar password_hash "Hash bcrypt de la contraseña"
+        varchar first_name "Nombre del usuario"
+        varchar last_name "Apellido del usuario"
+        varchar phone "Teléfono de contacto"
+        varchar avatar "URL foto de perfil"
+        uuid role_id FK "Rol asignado"
+        enum status "ACTIVE, INACTIVE, SUSPENDED, PENDING"
+        boolean email_verified "Email verificado"
+        varchar timezone "Zona horaria del usuario"
+        timestamp last_login_at "Última fecha de login"
+        timestamp password_changed_at "Último cambio de contraseña"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    USER_SESSIONS {
+        uuid id PK "UUID único de la sesión"
+        uuid user_id FK "Referencia al usuario"
+        varchar token_hash "Hash del token de sesión"
+        varchar ip_address "IP del cliente"
+        varchar user_agent "Navegador del cliente"
+        varchar device_type "Tipo de dispositivo"
+        timestamp expires_at "Fecha de expiración"
+        timestamp created_at "Fecha de creación"
+    }
+
+    PASSWORD_RESETS {
+        uuid id PK "UUID único del reset"
+        varchar email "Email para reset"
+        varchar token_hash "Hash del token de reset"
+        timestamp expires_at "Fecha de expiración"
+        timestamp created_at "Fecha de creación"
+    }
+
+    %% === ENTIDADES DE ROLES Y PERMISOS ===
+    ROLES {
+        uuid id PK "UUID único del rol"
+        uuid company_id FK "Empresa propietaria"
+        varchar name "Nombre del rol"
+        varchar description "Descripción del rol"
+        json permissions "Permisos JSON detallados"
+        boolean is_system_role "Rol del sistema (no modificable)"
+        boolean is_active "Estado activo"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    USER_PERMISSIONS {
+        uuid id PK "UUID único del permiso"
+        uuid user_id FK "Usuario relacionado"
+        varchar module "Módulo del sistema"
+        varchar action "Acción específica"
+        varchar resource "Recurso específico"
+        json conditions "Condiciones adicionales"
+        timestamp granted_at "Fecha de otorgamiento"
+        timestamp expires_at "Fecha de expiración"
+    }
+
+    %% === ENTIDADES DE CATEGORÍAS Y PRODUCTOS ===
+    PRODUCT_CATEGORIES {
+        uuid id PK "UUID único de la categoría"
+        uuid company_id FK "Empresa propietaria"
+        varchar name "Nombre de la categoría"
+        varchar description "Descripción de la categoría"
+        varchar code "Código de la categoría"
+        uuid parent_id FK "Categoría padre (subcategorías)"
+        varchar image "Imagen de la categoría"
+        boolean is_active "Estado activo"
+        integer sort_order "Orden de visualización"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    PRODUCTS {
+        uuid id PK "UUID único del producto"
+        uuid company_id FK "Empresa propietaria"
+        varchar name "Nombre del producto"
+        varchar description "Descripción detallada"
+        varchar sku UK "SKU único del producto"
+        varchar barcode "Código de barras"
+        uuid category_id FK "Categoría del producto"
+        enum product_type "PHYSICAL, DIGITAL, SERVICE"
+        decimal cost_price "Precio de costo"
+        decimal selling_price "Precio de venta"
+        varchar currency "Moneda del precio"
+        decimal weight "Peso del producto"
+        varchar weight_unit "Unidad de peso"
+        varchar dimensions "Dimensiones (JSON)"
+        varchar images "Imágenes del producto (JSON)"
+        integer min_stock "Stock mínimo"
+        integer max_stock "Stock máximo"
+        boolean track_inventory "Controlar inventario"
+        boolean is_active "Estado activo"
+        json custom_fields "Campos personalizados"
+        varchar meta_keywords "Keywords para búsqueda"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    %% === ENTIDADES DE INVENTARIO ===
+    WAREHOUSES {
+        uuid id PK "UUID único del almacén"
+        uuid company_id FK "Empresa propietaria"
+        varchar name "Nombre del almacén"
+        varchar code UK "Código único del almacén"
+        varchar address "Dirección del almacén"
+        varchar contact_person "Persona de contacto"
+        varchar phone "Teléfono del almacén"
+        boolean is_main "Almacén principal"
+        boolean is_active "Estado activo"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    INVENTORY {
+        uuid id PK "UUID único del inventario"
+        uuid product_id FK "Producto relacionado"
+        uuid warehouse_id FK "Almacén relacionado"
+        integer current_stock "Stock actual"
+        integer reserved_stock "Stock reservado"
+        integer available_stock "Stock disponible"
+        decimal average_cost "Costo promedio"
+        varchar location "Ubicación en almacén"
+        timestamp last_movement_at "Último movimiento"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    INVENTORY_MOVEMENTS {
+        uuid id PK "UUID único del movimiento"
+        uuid product_id FK "Producto relacionado"
+        uuid warehouse_id FK "Almacén relacionado"
+        enum movement_type "IN, OUT, TRANSFER, ADJUSTMENT"
+        enum reason "PURCHASE, SALE, RETURN, DAMAGED, ADJUSTMENT, TRANSFER"
+        integer quantity "Cantidad del movimiento"
+        decimal unit_cost "Costo unitario"
+        decimal total_cost "Costo total"
+        varchar reference_type "Tipo de referencia"
+        uuid reference_id "ID de referencia"
+        varchar notes "Notas del movimiento"
+        uuid created_by FK "Usuario que creó el movimiento"
+        timestamp movement_date "Fecha del movimiento"
+        timestamp created_at "Fecha de creación"
+    }
+
+    %% === ENTIDADES DE CLIENTES ===
+    CUSTOMERS {
+        uuid id PK "UUID único del cliente"
+        uuid company_id FK "Empresa propietaria"
+        varchar customer_number UK "Número único del cliente"
+        enum customer_type "INDIVIDUAL, BUSINESS"
+        varchar first_name "Nombre (persona)"
+        varchar last_name "Apellido (persona)"
+        varchar business_name "Razón social (empresa)"
+        varchar tax_id "RUT/CUIT/NIT del cliente"
+        varchar email "Email del cliente"
+        varchar phone "Teléfono principal"
+        varchar mobile "Teléfono móvil"
+        varchar address "Dirección principal"
+        varchar city "Ciudad"
+        varchar state "Estado/Provincia"
+        varchar country "País"
+        varchar postal_code "Código postal"
+        enum status "ACTIVE, INACTIVE, BLOCKED"
+        decimal credit_limit "Límite de crédito"
+        integer payment_terms_days "Días de plazo de pago"
+        varchar notes "Notas del cliente"
+        json custom_fields "Campos personalizados"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    CUSTOMER_CONTACTS {
+        uuid id PK "UUID único del contacto"
+        uuid customer_id FK "Cliente relacionado"
+        varchar name "Nombre del contacto"
+        varchar position "Cargo/Posición"
+        varchar email "Email del contacto"
+        varchar phone "Teléfono del contacto"
+        boolean is_primary "Contacto principal"
+        boolean is_active "Estado activo"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    %% === ENTIDADES DE VENTAS ===
+    SALES {
+        uuid id PK "UUID única de la venta"
+        uuid company_id FK "Empresa propietaria"
+        varchar sale_number UK "Número único de venta"
+        uuid customer_id FK "Cliente relacionado"
+        uuid user_id FK "Vendedor/Usuario"
+        enum sale_type "CASH, CREDIT, INSTALLMENT"
+        enum status "DRAFT, CONFIRMED, PAID, CANCELLED, REFUNDED"
+        decimal subtotal "Subtotal antes de impuestos"
+        decimal tax_amount "Monto de impuestos"
+        decimal discount_amount "Monto de descuento"
+        decimal total_amount "Monto total"
+        varchar currency "Moneda de la venta"
+        date sale_date "Fecha de la venta"
+        date due_date "Fecha de vencimiento"
+        varchar payment_method "Método de pago"
+        varchar notes "Notas de la venta"
+        json metadata "Metadatos adicionales"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    SALE_ITEMS {
+        uuid id PK "UUID único del item"
+        uuid sale_id FK "Venta relacionada"
+        uuid product_id FK "Producto vendido"
+        varchar product_name "Nombre del producto (snapshot)"
+        varchar product_sku "SKU del producto (snapshot)"
+        integer quantity "Cantidad vendida"
+        decimal unit_price "Precio unitario"
+        decimal discount_percentage "Porcentaje de descuento"
+        decimal discount_amount "Monto de descuento"
+        decimal subtotal "Subtotal del item"
+        decimal tax_rate "Tasa de impuesto"
+        decimal tax_amount "Monto de impuesto"
+        decimal total "Total del item"
+        timestamp created_at "Fecha de creación"
+    }
+
+    %% === ENTIDADES DE PAGOS ===
+    PAYMENTS {
+        uuid id PK "UUID único del pago"
+        uuid company_id FK "Empresa propietaria"
+        varchar payment_number UK "Número único de pago"
+        uuid sale_id FK "Venta relacionada"
+        uuid customer_id FK "Cliente relacionado"
+        decimal amount "Monto del pago"
+        varchar currency "Moneda del pago"
+        enum payment_method "CASH, CARD, TRANSFER, CHECK, OTHER"
+        varchar reference "Referencia del pago"
+        varchar notes "Notas del pago"
+        date payment_date "Fecha del pago"
+        uuid received_by FK "Usuario que recibió el pago"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    %% === ENTIDADES DE PROVEEDORES ===
+    SUPPLIERS {
+        uuid id PK "UUID único del proveedor"
+        uuid company_id FK "Empresa propietaria"
+        varchar supplier_number UK "Número único del proveedor"
+        varchar name "Nombre del proveedor"
+        varchar business_name "Razón social"
+        varchar tax_id "RUT/CUIT/NIT del proveedor"
+        varchar contact_person "Persona de contacto"
+        varchar email "Email del proveedor"
+        varchar phone "Teléfono principal"
+        varchar address "Dirección"
+        varchar city "Ciudad"
+        varchar state "Estado/Provincia"
+        varchar country "País"
+        varchar postal_code "Código postal"
+        enum status "ACTIVE, INACTIVE, BLOCKED"
+        integer payment_terms_days "Días de plazo de pago"
+        varchar notes "Notas del proveedor"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    %% === ENTIDADES DE COMPRAS ===
+    PURCHASES {
+        uuid id PK "UUID única de la compra"
+        uuid company_id FK "Empresa propietaria"
+        varchar purchase_number UK "Número único de compra"
+        uuid supplier_id FK "Proveedor relacionado"
+        uuid user_id FK "Usuario que creó la compra"
+        enum status "DRAFT, ORDERED, RECEIVED, PAID, CANCELLED"
+        decimal subtotal "Subtotal antes de impuestos"
+        decimal tax_amount "Monto de impuestos"
+        decimal total_amount "Monto total"
+        varchar currency "Moneda de la compra"
+        date order_date "Fecha del pedido"
+        date expected_date "Fecha esperada de entrega"
+        date received_date "Fecha de recepción"
+        varchar notes "Notas de la compra"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    PURCHASE_ITEMS {
+        uuid id PK "UUID único del item"
+        uuid purchase_id FK "Compra relacionada"
+        uuid product_id FK "Producto comprado"
+        varchar product_name "Nombre del producto (snapshot)"
+        varchar product_sku "SKU del producto (snapshot)"
+        integer quantity_ordered "Cantidad pedida"
+        integer quantity_received "Cantidad recibida"
+        decimal unit_cost "Costo unitario"
+        decimal subtotal "Subtotal del item"
+        decimal tax_rate "Tasa de impuesto"
+        decimal tax_amount "Monto de impuesto"
+        decimal total "Total del item"
+        timestamp created_at "Fecha de creación"
+    }
+
+    %% === ENTIDADES DE REPORTES Y ANALYTICS ===
+    REPORTS {
+        uuid id PK "UUID único del reporte"
+        uuid company_id FK "Empresa propietaria"
+        varchar name "Nombre del reporte"
+        varchar description "Descripción del reporte"
+        enum report_type "SALES, INVENTORY, FINANCIAL, CUSTOM"
+        json parameters "Parámetros del reporte"
+        json data "Datos del reporte (cache)"
+        varchar file_path "Ruta del archivo generado"
+        uuid generated_by FK "Usuario que generó"
+        timestamp generated_at "Fecha de generación"
+        timestamp expires_at "Fecha de expiración"
+        timestamp created_at "Fecha de creación"
+    }
+
+    ANALYTICS_EVENTS {
+        uuid id PK "UUID único del evento"
+        uuid company_id FK "Empresa propietaria"
+        uuid user_id FK "Usuario relacionado"
+        varchar event_type "Tipo de evento"
+        varchar module "Módulo del sistema"
+        varchar action "Acción realizada"
+        json event_data "Datos del evento"
+        varchar ip_address "IP del usuario"
+        varchar user_agent "Navegador"
+        timestamp created_at "Fecha del evento"
+    }
+
+    %% === ENTIDADES DE CONFIGURACIÓN ===
+    SYSTEM_SETTINGS {
+        uuid id PK "UUID único de la configuración"
+        uuid company_id FK "Empresa propietaria"
+        varchar module "Módulo del sistema"
+        varchar key UK "Clave única de configuración"
+        varchar value "Valor de la configuración"
+        varchar type "Tipo de dato"
+        text description "Descripción"
+        boolean is_public "Visible en frontend"
+        timestamp created_at "Fecha de creación"
+        timestamp updated_at "Fecha última actualización"
+    }
+
+    AUDIT_LOGS {
+        uuid id PK "UUID único del log"
+        uuid company_id FK "Empresa relacionada"
+        uuid user_id FK "Usuario que realizó la acción"
+        varchar table_name "Tabla afectada"
+        uuid record_id "ID del registro afectado"
+        enum action "CREATE, UPDATE, DELETE, VIEW"
+        json old_values "Valores anteriores"
+        json new_values "Valores nuevos"
+        varchar ip_address "IP del usuario"
+        varchar user_agent "Navegador"
+        timestamp created_at "Fecha de la acción"
+    }
+
+    %% === RELACIONES ===
+    COMPANIES ||--o{ USERS : "empleados"
+    COMPANIES ||--o{ ROLES : "define"
+    COMPANIES ||--o{ PRODUCT_CATEGORIES : "posee"
+    COMPANIES ||--o{ PRODUCTS : "maneja"
+    COMPANIES ||--o{ WAREHOUSES : "opera"
+    COMPANIES ||--o{ CUSTOMERS : "atiende"
+    COMPANIES ||--o{ SUPPLIERS : "trabaja_con"
+    COMPANIES ||--o{ SALES : "realiza"
+    COMPANIES ||--o{ PURCHASES : "efectúa"
+
+    USERS ||--o{ USER_SESSIONS : "tiene"
+    USERS ||--o{ USER_PERMISSIONS : "posee"
+    USERS ||--o{ SALES : "vende"
+    USERS ||--o{ PURCHASES : "compra"
+    USERS ||--o{ INVENTORY_MOVEMENTS : "crea"
+    USERS ||--o{ REPORTS : "genera"
+
+    ROLES ||--o{ USERS : "asignado_a"
+
+    PRODUCT_CATEGORIES ||--o{ PRODUCT_CATEGORIES : "subcategoría"
+    PRODUCT_CATEGORIES ||--o{ PRODUCTS : "contiene"
+
+    PRODUCTS ||--o{ INVENTORY : "tiene_stock"
+    PRODUCTS ||--o{ INVENTORY_MOVEMENTS : "mueve"
+    PRODUCTS ||--o{ SALE_ITEMS : "vendido_en"
+    PRODUCTS ||--o{ PURCHASE_ITEMS : "comprado_en"
+
+    WAREHOUSES ||--o{ INVENTORY : "almacena"
+    WAREHOUSES ||--o{ INVENTORY_MOVEMENTS : "registra"
+
+    CUSTOMERS ||--o{ CUSTOMER_CONTACTS : "tiene"
+    CUSTOMERS ||--o{ SALES : "compra"
+    CUSTOMERS ||--o{ PAYMENTS : "paga"
+
+    SUPPLIERS ||--o{ PURCHASES : "provee"
+
+    SALES ||--o{ SALE_ITEMS : "contiene"
+    SALES ||--o{ PAYMENTS : "recibe"
+
+    PURCHASES ||--o{ PURCHASE_ITEMS : "contiene"

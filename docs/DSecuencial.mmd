@@ -1,0 +1,370 @@
+sequenceDiagram
+    %% Comentarios:
+    %% - Diagramas de secuencia principales para panel administrativo empresarial (PyMEs)
+    %% - Incluye flujos críticos: multi-tenancy, inventario, ventas, pagos, reportes y auditoría
+    %% - Muestra interacciones entre Frontend, API Gateway, microservicios y sistemas externos
+    %% - Considera validaciones empresariales, compliance fiscal y integración con ERPs
+
+    participant U as Usuario
+    participant F as Frontend
+    participant G as API Gateway
+    participant A as Auth Service
+    participant C as Company Service
+    participant P as Product Service
+    participant I as Inventory Service
+    participant S as Sales Service
+    participant Pay as Payment Service
+    participant Cust as Customer Service
+    participant R as Report Service
+    participant Audit as Audit Service
+    participant DB as Database
+    participant Kafka as Message Broker
+    participant Ext as External Systems
+
+    %% === DIAGRAMA 1: REGISTRO DE EMPRESA Y MULTI-TENANCY ===
+    Note over U,Ext: 🏢 Flujo de Registro de Empresa Multi-tenant
+
+    U->>F: 1. Accede a /register (registro empresa)
+    F->>U: 2. Formulario de registro empresarial
+    U->>F: 3. Completa datos (empresa + admin user)
+    F->>G: 4. POST /api/companies/register
+    G->>A: 5. Valida datos de registro
+    A->>C: 6. Verifica unicidad de RUT/email
+    C->>DB: 7. Consulta empresas existentes
+    DB->>C: 8. Resultado de verificación
+    
+    alt RUT/Email disponible
+        C->>DB: 9. Crea nueva empresa (company_id)
+        DB->>C: 10. Empresa creada exitosamente
+        C->>A: 11. Crea usuario administrador
+        A->>DB: 12. Inserta admin con rol ADMIN
+        DB->>A: 13. Usuario admin creado
+        A->>C: 14. Configura empresa inicial
+        C->>DB: 15. Inserta configuraciones por defecto
+        DB->>C: 16. Configuración inicial lista
+        C->>Audit: 17. Log creación de empresa
+        Audit->>DB: 18. Registro de auditoría
+        C->>G: 19. Empresa registrada exitosamente
+        G->>F: 20. Redirección a verificación email
+        F->>U: 21. "Empresa registrada, verifica email"
+    else RUT/Email ya existe
+        C->>G: 9. Error 409 - Empresa ya existe
+        G->>F: 10. Error de duplicidad
+        F->>U: 11. "RUT o email ya registrado"
+    end
+
+    %% === DIAGRAMA 2: AUTENTICACIÓN MULTI-TENANT ===
+    Note over U,Ext: 🔐 Flujo de Login Multi-tenant
+
+    U->>F: 1. Envía credenciales (email + password)
+    F->>G: 2. POST /api/auth/login
+    G->>A: 3. Valida credenciales
+    A->>DB: 4. Busca usuario por email
+    DB->>A: 5. Datos usuario + empresa
+    A->>A: 6. Verifica password + estado empresa
+    
+    alt Credenciales válidas y empresa activa
+        A->>C: 7. Obtiene configuración empresa
+        C->>DB: 8. Consulta settings y módulos
+        DB->>C: 9. Configuración empresarial
+        A->>A: 10. Genera JWT con tenant_id + permisos
+        A->>DB: 11. Registra sesión activa
+        DB->>A: 12. Sesión creada
+        A->>Audit: 13. Log login exitoso
+        Audit->>DB: 14. Auditoría de acceso
+        A->>G: 15. Token JWT + datos empresa
+        G->>F: 16. Login exitoso
+        F->>F: 17. Almacena token + tenant context
+        F->>U: 18. Redirige a dashboard empresarial
+    else Credenciales inválidas o empresa inactiva
+        A->>Audit: 7. Log intento fallido
+        Audit->>DB: 8. Auditoría de fallo
+        A->>G: 9. Error 401 Unauthorized
+        G->>F: 10. Error de autenticación
+        F->>U: 11. "Credenciales incorrectas"
+    end
+
+    %% === DIAGRAMA 3: GESTIÓN DE PRODUCTOS CON INVENTARIO ===
+    Note over U,Ext: 📦 Flujo de Creación de Producto con Stock Inicial
+
+    U->>F: 1. Accede a crear producto
+    F->>G: 2. GET /api/products/create
+    G->>P: 3. Obtiene categorías y configuración
+    P->>DB: 4. Consulta categorías de la empresa
+    DB->>P: 5. Lista de categorías
+    P->>G: 6. Datos para formulario
+    G->>F: 7. Formulario de producto
+    F->>U: 8. Muestra formulario con categorías
+
+    U->>F: 9. Completa datos del producto + stock inicial
+    F->>G: 10. POST /api/products (con inventory_data)
+    G->>P: 11. Valida y crea producto
+    P->>DB: 12. Inserta nuevo producto
+    DB->>P: 13. Producto creado (product_id)
+    
+    P->>I: 14. Crear inventario inicial
+    I->>DB: 15. Inserta stock en almacén principal
+    DB->>I: 16. Inventario creado
+    I->>I: 17. Genera movimiento inicial
+    I->>DB: 18. Inserta movement (INITIAL_STOCK)
+    DB->>I: 19. Movimiento registrado
+    
+    P->>Kafka: 20. Evento ProductCreated
+    Kafka->>Audit: 21. Log creación producto
+    Audit->>DB: 22. Auditoría completa
+    
+    P->>G: 23. Producto creado exitosamente
+    G->>F: 24. Confirmación + product_id
+    F->>U: 25. "Producto creado con stock inicial"
+
+    %% === DIAGRAMA 4: PROCESO DE VENTA COMPLETO ===
+    Note over U,Ext: 💰 Flujo de Venta Completa (POS/Facturación)
+
+    U->>F: 1. Inicia nueva venta (selecciona cliente)
+    F->>G: 2. POST /api/sales/create
+    G->>S: 3. Crea venta en estado DRAFT
+    S->>Cust: 4. Valida cliente y límite crédito
+    Cust->>DB: 5. Consulta datos y saldo cliente
+    DB->>Cust: 6. Cliente válido + límite disponible
+    Cust->>S: 7. Cliente autorizado
+    S->>DB: 8. Crea venta DRAFT
+    DB->>S: 9. Sale_id generado
+    S->>G: 10. Venta iniciada
+    G->>F: 11. Sale_id + interfaz de venta
+    F->>U: 12. Pantalla de venta lista
+
+    U->>F: 13. Añade productos (scanner/búsqueda)
+    F->>G: 14. POST /api/sales/:id/items
+    G->>S: 15. Añade item a la venta
+    S->>P: 16. Valida producto activo
+    P->>DB: 17. Consulta producto + precios
+    DB->>P: 18. Datos del producto
+    S->>I: 19. Verifica stock disponible
+    I->>DB: 20. Consulta inventario
+    DB->>I: 21. Stock actual disponible
+    
+    alt Stock suficiente
+        I->>S: 22. Stock confirmado
+        S->>I: 23. Reserva stock temporalmente
+        I->>DB: 24. UPDATE reserved_stock
+        DB->>I: 25. Stock reservado
+        S->>DB: 26. Inserta sale_item
+        DB->>S: 27. Item añadido
+        S->>S: 28. Recalcula totales + impuestos
+        S->>G: 29. Item añadido exitosamente
+        G->>F: 30. Actualiza totales
+        F->>U: 31. Producto añadido a la venta
+    else Stock insuficiente
+        I->>S: 22. Error stock insuficiente
+        S->>G: 23. Error 400 - Sin stock
+        G->>F: 24. Error de stock
+        F->>U: 25. "Stock insuficiente para este producto"
+    end
+
+    U->>F: 32. Confirma venta y método de pago
+    F->>G: 33. PUT /api/sales/:id/confirm
+    G->>S: 34. Confirma venta final
+    S->>S: 35. Valida totales + límite crédito
+    S->>I: 36. Confirma movimientos de stock
+    I->>DB: 37. UPDATE inventario (OUT movement)
+    DB->>I: 38. Stock actualizado
+    I->>DB: 39. Inserta inventory_movement
+    DB->>I: 40. Movimiento registrado
+    
+    S->>DB: 41. UPDATE sale status = CONFIRMED
+    DB->>S: 42. Venta confirmada
+    S->>Kafka: 43. Evento SaleConfirmed
+    Kafka->>Pay: 44. Crea cuenta por cobrar
+    Pay->>DB: 45. Registra pendiente de pago
+    DB->>Pay: 46. Cuenta registrada
+    
+    S->>Ext: 47. Genera factura fiscal
+    Ext->>S: 48. Número fiscal asignado
+    S->>G: 49. Venta procesada exitosamente
+    G->>F: 50. Confirmación + invoice_url
+    F->>U: 51. "Venta confirmada - Imprimir factura"
+
+    %% === DIAGRAMA 5: GESTIÓN DE PAGOS Y CONCILIACIÓN ===
+    Note over U,Ext: 💳 Flujo de Registro de Pago y Aplicación
+
+    U->>F: 1. Accede a registrar pago
+    F->>G: 2. GET /api/customers/:id/pending-sales
+    G->>Pay: 3. Obtiene ventas pendientes
+    Pay->>DB: 4. Consulta sales con saldo pendiente
+    DB->>Pay: 5. Lista de ventas por cobrar
+    Pay->>G: 6. Ventas pendientes
+    G->>F: 7. Lista para aplicar pago
+    F->>U: 8. Muestra ventas pendientes + formulario
+
+    U->>F: 9. Registra pago (monto + método + referencia)
+    F->>G: 10. POST /api/payments
+    G->>Pay: 11. Valida y procesa pago
+    Pay->>Cust: 12. Valida cliente activo
+    Cust->>DB: 13. Consulta estado cliente
+    DB->>Cust: 14. Cliente válido
+    
+    Pay->>DB: 15. Inserta payment
+    DB->>Pay: 16. Payment_id generado
+    Pay->>Pay: 17. Aplica pago a ventas (FIFO)
+    Pay->>DB: 18. UPDATE sales (paid amounts)
+    DB->>Pay: 19. Ventas actualizadas
+    
+    alt Pago cubre ventas completamente
+        Pay->>DB: 20. UPDATE sale status = PAID
+        DB->>Pay: 21. Ventas marcadas como pagadas
+        Pay->>Kafka: 22. Evento PaymentProcessed
+        Kafka->>Audit: 23. Log pago completo
+    else Pago parcial
+        Pay->>DB: 20. UPDATE partial payments
+        DB->>Pay: 21. Pagos parciales registrados
+        Pay->>Kafka: 22. Evento PartialPayment
+        Kafka->>Audit: 23. Log pago parcial
+    end
+    
+    Pay->>G: 24. Pago procesado exitosamente
+    G->>F: 25. Confirmación + receipt_id
+    F->>U: 26. "Pago registrado - Generar recibo"
+
+    %% === DIAGRAMA 6: CONTROL DE INVENTARIO Y ALERTAS ===
+    Note over U,Ext: 📊 Flujo de Control de Stock y Alertas Automáticas
+
+    participant Stock as Stock Monitor
+
+    Stock->>I: 1. Verificación periódica de stock
+    I->>DB: 2. Consulta productos con stock bajo
+    DB->>I: 3. Lista de productos críticos
+    
+    alt Productos con stock bajo detectados
+        I->>Kafka: 4. Evento LowStockAlert
+        Kafka->>Stock: 5. Procesa alerta de stock
+        Stock->>DB: 6. Registra alerta en sistema
+        DB->>Stock: 7. Alerta registrada
+        
+        Stock->>U: 8. Notificación push/email
+        Stock->>F: 9. Actualiza dashboard con alertas
+        F->>U: 10. Badge de alertas en interfaz
+        
+        U->>F: 11. Accede a alertas de stock
+        F->>G: 12. GET /api/inventory/low-stock
+        G->>I: 13. Obtiene detalles de stock crítico
+        I->>DB: 14. Consulta productos + proveedores sugeridos
+        DB->>I: 15. Datos completos para reposición
+        I->>G: 16. Lista de productos a reponer
+        G->>F: 17. Dashboard de reposición
+        F->>U: 18. Lista con sugerencias de compra
+        
+        U->>F: 19. Genera orden de compra sugerida
+        F->>G: 20. POST /api/purchases/from-stock-alert
+        G->>I: 21. Crea orden basada en mínimos
+        I->>DB: 22. Genera purchase order
+        DB->>I: 23. Orden creada automáticamente
+        I->>G: 24. Orden lista para envío
+        G->>F: 25. Orden generada
+        F->>U: 26. "Orden de compra creada automáticamente"
+    end
+
+    %% === DIAGRAMA 7: GENERACIÓN DE REPORTES EMPRESARIALES ===
+    Note over U,Ext: 📈 Flujo de Generación de Reportes BI
+
+    U->>F: 1. Solicita reporte de ventas ejecutivo
+    F->>G: 2. POST /api/reports/generate
+    G->>R: 3. Procesa solicitud de reporte
+    R->>R: 4. Valida permisos y parámetros
+    R->>Kafka: 5. Evento ReportRequested (async)
+    Kafka->>R: 6. Inicia procesamiento en background
+    
+    R->>DB: 7. Consulta datos transaccionales
+    DB->>R: 8. Datos de ventas, clientes, productos
+    R->>DB: 9. Consulta datos de inventario
+    DB->>R: 10. Datos de stock y movimientos
+    R->>DB: 11. Consulta datos financieros
+    DB->>R: 12. Datos de pagos y cuentas
+    
+    R->>R: 13. Procesa y analiza datos
+    R->>R: 14. Aplica filtros y agregaciones
+    R->>R: 15. Genera gráficos y visualizaciones
+    R->>DB: 16. Guarda reporte generado
+    DB->>R: 17. Reporte almacenado con URL
+    
+    R->>Kafka: 18. Evento ReportCompleted
+    Kafka->>F: 19. Notificación de reporte listo
+    F->>U: 20. Notificación "Reporte disponible"
+    
+    U->>F: 21. Descarga reporte
+    F->>G: 22. GET /api/reports/:id/download
+    G->>R: 23. Genera archivo final (PDF/Excel)
+    R->>R: 24. Aplica formato empresarial
+    R->>G: 25. Archivo listo para descarga
+    G->>F: 26. Stream del archivo
+    F->>U: 27. Descarga automática del reporte
+
+    %% === DIAGRAMA 8: INTEGRACIÓN CON SISTEMAS EXTERNOS ===
+    Note over U,Ext: 🔄 Flujo de Sincronización con Sistema Contable
+
+    participant Sync as Sync Service
+    participant Accounting as Accounting System
+
+    Sync->>G: 1. Proceso automático de sincronización
+    G->>S: 2. Obtiene ventas no sincronizadas
+    S->>DB: 3. Consulta sales pendientes de sync
+    DB->>S: 4. Lista de ventas del período
+    S->>Sync: 5. Datos de ventas para contabilidad
+    
+    Sync->>Accounting: 6. Envía asientos contables
+    Accounting->>Sync: 7. Confirma recepción + IDs externos
+    Sync->>DB: 8. Actualiza referencias externas
+    DB->>Sync: 9. Sincronización marcada
+    
+    Sync->>Pay: 10. Sincroniza pagos recibidos
+    Pay->>DB: 11. Consulta payments no sincronizados
+    DB->>Pay: 12. Lista de pagos del período
+    Pay->>Sync: 13. Datos de pagos para contabilidad
+    
+    Sync->>Accounting: 14. Envía movimientos de caja
+    
+    alt Sincronización exitosa
+        Accounting->>Sync: 15. Confirmación + balance
+        Sync->>DB: 16. Marca como sincronizado
+        DB->>Sync: 17. Estado actualizado
+        Sync->>Audit: 18. Log sincronización exitosa
+        Audit->>DB: 19. Auditoría registrada
+        Sync->>F: 20. Notificación de sync exitoso
+        F->>U: 21. "Contabilidad sincronizada ✓"
+    else Error en sincronización
+        Accounting->>Sync: 15. Error de integración
+        Sync->>DB: 16. Marca como error + retry
+        DB->>Sync: 17. Error registrado
+        Sync->>Audit: 18. Log error de sincronización
+        Audit->>DB: 19. Error auditado
+        Sync->>F: 20. Alerta de error
+        F->>U: 21. "Error en sincronización contable"
+    end
+
+    %% === DIAGRAMA 9: AUDITORÍA Y COMPLIANCE ===
+    Note over U,Ext: 🔍 Flujo de Auditoría y Trazabilidad
+
+    U->>F: 1. Modifica precio de producto crítico
+    F->>G: 2. PUT /api/products/:id/price
+    G->>P: 3. Actualiza precio del producto
+    P->>DB: 4. Consulta precio anterior
+    DB->>P: 5. Precio actual para comparación
+    
+    P->>DB: 6. UPDATE product price
+    DB->>P: 7. Precio actualizado
+    
+    P->>Audit: 8. Log cambio crítico
+    Audit->>Audit: 9. Genera registro de auditoría completo
+    Audit->>DB: 10. Inserta audit_log (old/new values)
+    DB->>Audit: 11. Auditoría registrada
+    
+    Audit->>Kafka: 12. Evento CriticalChange
+    Kafka->>Audit: 13. Notifica a supervisores
+    Audit->>Ext: 14. Envía alerta compliance
+    Ext->>Audit: 15. Confirmación regulatoria
+    
+    P->>G: 16. Precio actualizado exitosamente
+    G->>F: 17. Confirmación de cambio
+    F->>U: 18. "Precio actualizado (auditado)"
+
+    %% === NOTA: Compliance automático ===
+    Note over Audit,Ext: Todos los cambios críticos son auditados automáticamente<br/>para cumplimiento fiscal y regulatorio
